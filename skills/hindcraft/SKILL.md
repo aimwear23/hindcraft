@@ -1,6 +1,6 @@
 ---
 name: hindcraft
-description: Memory across coding sessions, kept as plain files on the user's computer. Use when the user refers to earlier work ("what did we decide", "how did we fix that last time", "where did we stop"), asks you to remember, forget or correct something about the project, wants to see, pause or clean up what is recorded, or wants to turn session recording on or off. Also use before repeating an investigation that an earlier session may have finished.
+description: Memory across Claude Code sessions, kept as plain files on the user's computer. Once the user turns recording on, each session leaves a short record and the next one starts with the useful part. Use when the user refers to earlier work ("what did we decide", "how did we fix that last time", "where did we stop"), asks you to remember, forget or correct something about the project, wants to see, pause or clean up what is recorded, or wants to turn session recording on or off. Also use before repeating an investigation that an earlier session may have finished.
 license: MIT
 ---
 
