@@ -1,0 +1,14 @@
+{
+  "name": "hindcraft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Memory across coding sessions, kept as plain files.",
+  "license": "MIT",
+  "author": "aimwear23",
+  "type": "module",
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:live": "node test/live/run.mjs"
+  }
+}
