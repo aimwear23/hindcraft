@@ -1,6 +1,6 @@
 {
   "name": "hindcraft",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Memory across coding sessions, kept as plain files you can read, edit and delete. No server, no extra model calls, nothing leaves your computer.",
   "author": { "name": "aimwear23", "url": "https://github.com/aimwear23" },
   "homepage": "https://github.com/aimwear23/hindcraft",

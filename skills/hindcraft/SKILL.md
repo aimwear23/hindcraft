@@ -13,7 +13,7 @@ Commands below run `node scripts/hindcraft.mjs ...` from this skill's own folder
 ## Look something up
 
 1. Search with two or three distinctive words, a file name, or part of an error: `search refund rounding`, `search --file src/auth.js`, `search timeout --since 14d`.
-2. Open what looks right by id: `show s-90be11`.
+2. Open what looks right by id: `show s-90be11`. Both stay in the current project. Add `--all` only when the user asks about another one.
 3. If nothing fits, try the words the user would have typed at the time, then say that nothing was recorded. Don't fill the gap with a guess.
 
 Tell the user what you found and how old it is. A record says what was true then. When it matters to the next step, or it is marked "changed since", check the code first.

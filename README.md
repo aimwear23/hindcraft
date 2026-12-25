@@ -98,16 +98,16 @@ node ~/.claude/skills/hindcraft/scripts/hindcraft.mjs --help
 
 **Secrets.** Text is cleaned before it is written. Known key formats, `password=`-style values, logins inside URLs, private keys, card numbers and long random strings become `[removed]`. Files such as `.env`, `*.pem` and `~/.ssh` are skipped, along with commands that name them. This catches a lot and cannot catch everything: a password that looks like an ordinary word gets through. If one does, `redact` blanks it out of every record.
 
-**Deleting.** Ask your agent, or use `forget <id>`, `forget --match "text"`, `forget --since 3h`, `forget --project` or `forget --everything`. Each shows what would go before it does anything. Removing a file by hand works too.
+**Deleting.** Ask your agent, or use `forget <id>`, `forget --match "text"`, `forget --since 3h`, `forget --project` or `forget --everything`. Each shows what would go before it does anything. The last two delete only what hindcraft wrote: files of your own in the same folders stay, and are named. Removing a file by hand works too.
 
-**Where it lives.** `~/.hindcraft`, readable only by your user account. Set `HINDCRAFT_HOME` to move it. It is not encrypted, so it is as safe as your home folder. Projects are kept apart, and the agent can't search another project unless you allow it.
+**Where it lives.** `~/.hindcraft`, readable only by your user account. Set `HINDCRAFT_HOME` to move it. It is not encrypted, so it is as safe as your home folder. Projects are kept apart: commands stay in the project you are in unless you add `--all`, and the agent's memory tools stay there unless you turn on `searchAllProjects`.
 
 ## Security scan results
 
 Skills Directory gives hindcraft an F. Its scanner looks for risky-looking patterns, and a tool that keeps records and filters out secrets has several. Here is what each one is, so you can check it yourself:
 
 - **"Reads or references SSH private keys"** (`privacy.mjs`): this file lists names such as `id_rsa` and `.ssh/`, and the text that marks a private key, so that hindcraft can leave them out of its records. It does not open those files.
-- **"Performs destructive filesystem operations"** (`hindcraft.mjs`, `store.mjs`, `util.mjs`): hindcraft deletes its own records, working logs, error log, settings and browser page, all inside its memory folder. That is `~/.hindcraft`, or the folder you set with `HINDCRAFT_HOME`. The `forget` command shows what would go and deletes only with `--yes`. If the folder also holds files that hindcraft didn't write, `forget --everything --yes` leaves them there and names them. A folder of its own is still best, because hindcraft writes `config.json`, `page.html` and `errors.log` at the top of it.
+- **"Performs destructive filesystem operations"** (`hindcraft.mjs`, `store.mjs`, `util.mjs`): hindcraft deletes its own records, working logs, error log, settings and browser page, all inside its memory folder. That is `~/.hindcraft`, or the folder you set with `HINDCRAFT_HOME`. The `forget` command shows what would go and deletes only with `--yes`. If the folder also holds files that hindcraft didn't write, `forget --everything` and `forget --project` leave them there and name them. A folder of its own is still best, because hindcraft writes `config.json`, `page.html` and `errors.log` at the top of it.
 - **"Reads environment variables"** (`hindcraft.mjs`, `hook.mjs`, `mcp.mjs`, `util.mjs`): it reads four, and none holds a secret: `HINDCRAFT_HOME`, `HINDCRAFT_OFF`, `CLAUDE_CONFIG_DIR` and `CLAUDE_PROJECT_DIR`.
 
 The scripts are plain, unminified JavaScript in `skills/hindcraft/scripts`, and they make no network calls.
@@ -125,7 +125,7 @@ Optional, in `~/.hindcraft/config.json`:
 | `briefChars` | `3500` | most characters added at the start of a session |
 | `nudge` | `true` | pointers when a request touches old work |
 | `keepDays` | `0` | delete session records after this many days; 0 keeps them |
-| `searchAllProjects` | `false` | let the agent search your other projects |
+| `searchAllProjects` | `false` | let the agent's memory tools search your other projects |
 | `ignore` | `[]` | path patterns to skip in every project |
 | `paused` | `false` | stop recording and recalling everywhere |
 

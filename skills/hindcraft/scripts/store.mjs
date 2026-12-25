@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DEFAULTS, home, makeDir, readText, readJson, writeFile, saveProjectMeta, sha, clip } from './util.mjs';
+import { DEFAULTS, home, makeDir, readText, writeFile, saveProjectMeta, sha, clip } from './util.mjs';
 import { scrub, inert } from './privacy.mjs';
 
 export const KINDS = ['decision', 'cause', 'preference', 'fact', 'todo'];
@@ -114,14 +114,15 @@ export function liveNames(project) {
 // Event lines are only needed while a session may still be resumed.
 export function tidy(project, keepDays) {
   const stale = (file, days) => Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > days * 864e5;
-  for (const session of liveNames(project)) if (stale(liveFile(project, session), 14)) removeLive(project, session);
+  for (const session of liveNames(project)) if (stale(liveFile(project, session), 14) && isLiveLog(readText(liveFile(project, session)) || '')) removeLive(project, session);
   if (keepDays > 0) {
-    for (const record of sessions(project)) if (Date.now() - Date.parse(record.when) > keepDays * 864e5) removeRecord(project, record);
+    for (const record of sessions(project)) if (RECORD_ID.sessions.test(record.id) && Date.now() - Date.parse(record.when) > keepDays * 864e5) removeRecord(project, record);
   }
 }
 
-// What "forget everything" may touch. HINDCRAFT_HOME can point at a folder that holds other things, and names like
-// config.json or projects/ are common, so a file goes only if its name and its content are ones hindcraft writes.
+// What "forget" may touch when it clears a whole project or everything. HINDCRAFT_HOME can point at a folder that holds
+// other things, names like config.json or projects/ are common, and people drop files of their own beside the records.
+// So the content decides, and a name alone never does. Only cut-off temporary files go by their (very particular) name.
 const TEMP = String.raw`\.\d+\.[0-9a-f]{6}\.tmp`; // left by a write that was cut off
 const isTemp = (name, of) => new RegExp(`^(?:${of})${TEMP}$`).test(name);
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -140,37 +141,54 @@ const OWN = {
 
 const RECORD = String.raw`(?:.{1,10}-s|n)-[0-9a-f]{6}\.md`;
 const LIVE = String.raw`[\w-]{1,80}\.(?:jsonl|state\.json|brief)`;
-const isLiveLog = (text) => { try { const e = JSON.parse(text.split('\n')[0]); return !Number.isNaN(Date.parse(e.at)) && typeof e.k === 'string'; } catch { return false; } };
+
+// A record is known by the id inside it, so one that was renamed or edited still counts.
+const RECORD_ID = { notes: /^n-[0-9a-f]{6}$/, sessions: /^s-[0-9a-f]{6}$/ };
+const isRecord = (folder, text) => RECORD_ID[folder].test(fromMarkdown(text)?.fields.id ?? '');
+
+const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
+const isLiveLog = (text) => { const e = parse(text.split('\n')[0]); return typeof e?.k === 'string' && !Number.isNaN(Date.parse(e.at)); };
+const isLiveFile = (name, text) => {
+  if (!new RegExp(`^${LIVE}$`).test(name)) return false;
+  if (name.endsWith('.jsonl')) return isLiveLog(text);
+  const saved = parse(text);
+  return name.endsWith('.brief') ? Array.isArray(saved?.shown) : ['part', 'from', 'upto'].every((k) => Number.isInteger(saved?.[k]));
+};
+
+// The hash in the folder's name is made from the project's path. A file that was cut short still starts the way ours do.
+function isProjectFile(text, hash) {
+  const meta = parse(text);
+  return meta ? typeof meta.root === 'string' && sha(meta.root).startsWith(hash) : /^\{\s*"name":/.test(text);
+}
 
 const listDir = (dir) => { try { return fs.readdirSync(dir).sort(); } catch { return []; } };
 const isDir = (p) => fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() || false;
 
-// One folder under projects/: which files in it are ours, and which are not. Null when the folder isn't one of ours.
-function ownProject(dir) {
+// One folder under projects/: which files in it are ours, and which are not. Null when nothing in it shows it is ours.
+export function ownProject(dir) {
   const hash = /^[\p{L}\p{N}-]+-([0-9a-f]{8})$/u.exec(path.basename(dir))?.[1];
   if (!hash || !isDir(dir)) return null;
-  const metaFile = path.join(dir, 'project.json');
-  const meta = readJson(metaFile, null);
-  let sure = typeof meta?.root === 'string' && sha(meta.root).startsWith(hash);
   const files = [], kept = [];
-  let records = 0;
+  let records = 0, sure = false;
+  const sort = (file, ours, temp) => { (ours || temp ? files : kept).push(file); sure ||= ours; };
   for (const name of listDir(dir)) {
     const at = path.join(dir, name);
-    if (!isDir(at) && (name === 'project.json' || isTemp(name, 'project\\.json'))) { files.push(at); continue; }
-    if (!['sessions', 'notes', 'live'].includes(name) || !isDir(at)) { kept.push(at); continue; }
+    if (!['sessions', 'notes', 'live'].includes(name) || !isDir(at)) {
+      const text = name === 'project.json' && !isDir(at) ? readText(at) : null;
+      sort(at, text !== null && isProjectFile(text, hash), !isDir(at) && isTemp(name, 'project\\.json'));
+      continue;
+    }
     for (const n of listDir(at)) {
       const file = path.join(at, n);
-      const id = name !== 'live' && n.endsWith('.md') && fromMarkdown(readText(file))?.fields.id;
-      const named = new RegExp(`^${name === 'live' ? LIVE : RECORD}$`).test(n);
       if (isDir(file)) { kept.push(file); continue; }
-      if (id) records += 1;
-      if (id || named || isTemp(n, name === 'live' ? LIVE : RECORD)) files.push(file); else kept.push(file);
-      // project.json can be lost or damaged. A record or a working log shows whose folder it is all the same.
-      sure ||= name === 'live' ? n.endsWith('.jsonl') && isLiveLog(readText(file) || '') : Boolean(id && named);
+      const text = readText(file) ?? '';
+      const ours = name === 'live' ? isLiveFile(n, text) : n.endsWith('.md') && isRecord(name, text);
+      if (ours && name !== 'live') records += 1;
+      sort(file, ours, isTemp(n, name === 'live' ? LIVE : RECORD));
     }
   }
   if (!files.length && !kept.length) sure = true; // only empty folders are left
-  return sure ? { files, kept, records, folders: [...['sessions', 'notes', 'live'].map((n) => path.join(dir, n)), dir] } : null;
+  return sure ? { base: dir, files, kept, records, folders: [...['sessions', 'notes', 'live'].map((n) => path.join(dir, n)), dir] } : null;
 }
 
 // Everything hindcraft wrote, and what else is there. Nothing is deleted here.

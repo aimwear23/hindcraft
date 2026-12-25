@@ -197,6 +197,62 @@ test('files that only share a name with hindcraft\'s own are left alone', () => 
   b.clean();
 });
 
+test('inside a project folder the content decides what is deleted, not the name', () => {
+  for (const flag of ['--project', '--everything']) {
+    const b = sandbox();
+    b.start('s'); b.ask('s', 'Plan the Marigold launch for next month'); b.edit('s', 'plan.md'); b.stop('s', 'Planned.');
+    const id = /n-[0-9a-f]{6}/.exec(b.cli('save', 'Marigold ships in May', '--kind', 'fact').out)[0];
+    const dir = path.join(b.memory, 'projects', fs.readdirSync(path.join(b.memory, 'projects'))[0]);
+    fs.renameSync(path.join(dir, 'notes', `${id}.md`), path.join(dir, 'notes', 'renamed.md')); // still ours: its id is inside
+    const theirs = {
+      'notes/n-abcdef.md': 'my own page', 'notes/n-abcde0.md': '---\nid: intro\ncreated: 2020-01-01T00:00:00Z\n---\nmine',
+      'sessions/2026-01-02-s-abcdef.md': 'mine', 'live/data.jsonl': '{"x": 1}\n', 'live/app.state.json': '{"open": true}', 'live/court.brief': 'To the court', 'plan.txt': 'mine',
+    };
+    for (const [name, text] of Object.entries(theirs)) fs.writeFileSync(path.join(dir, name), text);
+    const before = b.stored().length;
+    const preview = b.cli('forget', flag).out;
+    assert.match(preview, /2 records/); assert.match(preview, /they stay: .* and 2 more/);
+    assert.equal(b.stored().length, before);
+    const done = b.cli('forget', flag, '--yes');
+    assert.equal(done.code, 0, done.err); assert.match(done.out, /n-abcdef\.md|court\.brief/);
+    assert.deepEqual(b.records('projects').map((f) => path.relative(dir, f.file)).sort(), Object.keys(theirs).sort());
+    for (const [name, text] of Object.entries(theirs)) assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+    assert.match(b.cli('forget', flag, '--yes').out, /nothing was deleted/);
+    b.clean();
+  }
+  const c = sandbox();
+  c.cli('save', 'Prices are integer cents'); c.cli('forget', '--project', '--yes');
+  assert.deepEqual(fs.readdirSync(path.join(c.memory, 'projects')), []); // nothing of anyone's left, so the folder goes too
+  c.clean();
+});
+
+test('the automatic clean-up leaves files hindcraft did not write', () => {
+  const b = sandbox();
+  b.start('s'); b.ask('s', 'Plan the Marigold launch for next month'); b.edit('s', 'plan.md'); b.stop('s', 'Planned.');
+  fs.writeFileSync(path.join(b.memory, 'config.json'), '{"keepDays": 1}');
+  const own = b.records('sessions')[0], dir = path.dirname(path.dirname(own.file));
+  fs.writeFileSync(own.file, own.text.replace(/^(started|updated): .*$/gm, '$1: 2020-01-01T00:00:00.000Z'));
+  const mine = path.join(dir, 'sessions', 'intro.md'), data = path.join(dir, 'live', 'data.jsonl'), log = path.join(dir, 'live', 'old.jsonl');
+  fs.writeFileSync(mine, '---\nid: intro\ncreated: 2020-01-01T00:00:00Z\n---\nmine');
+  fs.writeFileSync(data, '{"x": 1}\n'); fs.writeFileSync(log, '{"at":"2020-01-01T00:00:00.000Z","k":"ask","text":"old"}\n');
+  for (const f of [data, log]) fs.utimesSync(f, 1577836800, 1577836800);
+  b.start('t');
+  assert.ok(!fs.existsSync(own.file)); assert.ok(!fs.existsSync(log));
+  assert.ok(fs.existsSync(mine)); assert.ok(fs.existsSync(data));
+  b.clean();
+});
+
+test('show stays in the current project unless --all is given', () => {
+  const b = sandbox();
+  const id = /n-[0-9a-f]{6}/.exec(b.cli('save', 'Marigold ships in May', '--kind', 'fact').out)[0];
+  const second = path.join(b.base, 'other'); fs.mkdirSync(second);
+  assert.match(b.cli('show', id).out, /Marigold/);
+  const refused = b.run('hindcraft.mjs', ['show', id], '', second);
+  assert.equal(refused.code, 1); assert.ok(!(refused.out + refused.err).includes('Marigold')); assert.match(refused.err, /in this project/);
+  assert.match(b.run('hindcraft.mjs', ['show', id, '--all'], '', second).out, /Marigold/);
+  b.clean();
+});
+
 test('nothing in the engine can reach the network or start another program', () => {
   for (const f of fs.readdirSync(SCRIPTS)) {
     const text = fs.readFileSync(path.join(SCRIPTS, f), 'utf8');

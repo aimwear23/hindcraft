@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, setConfig, configPath, home, projectFor, allProjects, saveProjectMeta, isOff, readText, writeFile, clip, day } from './util.mjs';
-import { everything, notes, sessions, saveNote, removeRecord, removeLive, liveNames, liveFile, driftText, ownFiles, removeOwn, KINDS } from './store.mjs';
+import { everything, notes, sessions, saveNote, removeRecord, removeLive, liveNames, liveFile, driftText, ownFiles, ownProject, removeOwn, KINDS } from './store.mjs';
 import { search, snippet, parseWhen } from './search.mjs';
 import { buildBrief } from './brief.mjs';
 import { pathGuard, scrub } from './privacy.mjs';
@@ -16,7 +16,7 @@ const HELP = `hindcraft: memory for your coding agent, kept as plain files
 Look
   search <words> [--kind K] [--file PATH] [--since 7d] [--limit N] [--all]
   list [--since 7d] [--all]       newest first
-  show <id>...                    print records in full
+  show <id>... [--all]            print records in full
   brief                           what the next session will be told
   page [--all]                    write a page you can open in a browser
   status                          what is on, where it is, how much there is
@@ -110,10 +110,12 @@ function hooksCommand(action, opts, project) {
     : `Hooks removed from ${file}. Your notes are still in ${home()}.`);
 }
 
+const few = (names) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+
 function forget(opts, rest, project) {
   if (opts.everything) {
     const own = ownFiles();
-    const others = own.kept.length ? `${own.kept.slice(0, 5).join(', ')}${own.kept.length > 5 ? ` and ${own.kept.length - 5} more` : ''}` : '';
+    const others = few(own.kept);
     if (!own.files.length) {
       if (opts.yes) removeOwn(own); // empty folders, if any
       return print(`hindcraft has nothing in ${own.base}, so nothing was deleted.`);
@@ -123,10 +125,15 @@ function forget(opts, rest, project) {
     return print(`Deleted everything hindcraft wrote in ${own.base}. The folder is still there${others ? ` because it holds other files: ${others}` : ''}.`);
   }
   if (opts.project) {
-    const count = everything(project).length;
-    if (!opts.yes) return print(`This deletes every record of "${project.name}": ${count} in ${project.dir}. Add --yes to do it.`);
-    fs.rmSync(project.dir, { recursive: true, force: true });
-    return print(`Deleted everything kept about "${project.name}".`);
+    const own = ownProject(project.dir);
+    if (!own?.files.length) {
+      if (own && opts.yes) removeOwn(own);
+      return print(`hindcraft has nothing about "${project.name}", so nothing was deleted.`);
+    }
+    const others = few(own.kept.map((f) => path.relative(project.dir, f)));
+    if (!opts.yes) return print(`This deletes everything hindcraft wrote about "${project.name}": ${own.records} record${own.records === 1 ? '' : 's'} and its working files in ${project.dir}.${others ? ` Not written by hindcraft, so they stay: ${others}.` : ''} Add --yes to do it.`);
+    removeOwn(own);
+    return print(`Deleted everything hindcraft wrote about "${project.name}".${others ? ` Other files are still in ${project.dir}: ${others}.` : ''}`);
   }
   if (!rest.length && !opts.match && !opts.since && !opts.before) throw new Error('Say what to forget: ids, --match, --since, --before, --project or --everything.');
   const scope = opts.all ? allProjects() : [project];
@@ -205,9 +212,9 @@ function main() {
       return print(hits.map(({ record, matched }) => line(record, opts.all ? null : project, matched) + (opts.all ? `  [${record.project}]` : '')).join('\n') || 'Nothing found.');
     }
     case 'show': {
-      const pool = [project, ...allProjects()].flatMap(everything);
+      const pool = scope.flatMap(everything);
       if (!rest.length) throw new Error('Give at least one id.');
-      return print(rest.map((id) => { const r = pool.find((x) => x.id === id); if (!r) throw new Error(`No record ${id}.`); return readText(r.file); }).join('\n'));
+      return print(rest.map((id) => { const r = pool.find((x) => x.id === id); if (!r) throw new Error(`No record ${id}${opts.all ? '' : ' in this project'}.`); return readText(r.file); }).join('\n'));
     }
     case 'brief': return print(buildBrief(project, { limit: config().briefChars }).text);
     case 'save': {
