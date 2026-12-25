@@ -87,7 +87,7 @@ function respond(message) {
   const { id, method, params } = message;
   const reply = (body) => id !== undefined && process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...body }) + '\n');
   if (method === 'initialize') {
-    return reply({ result: { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'hindcraft', version: '0.1.0' } } });
+    return reply({ result: { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'hindcraft', version: '0.1.1' } } });
   }
   if (method === 'ping') return reply({ result: {} });
   if (method === 'tools/list') return reply({ result: { tools: TOOLS } });

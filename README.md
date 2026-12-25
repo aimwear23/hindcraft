@@ -102,6 +102,16 @@ node ~/.claude/skills/hindcraft/scripts/hindcraft.mjs --help
 
 **Where it lives.** `~/.hindcraft`, readable only by your user account. Set `HINDCRAFT_HOME` to move it. It is not encrypted, so it is as safe as your home folder. Projects are kept apart, and the agent can't search another project unless you allow it.
 
+## Security scan results
+
+Skills Directory gives hindcraft an F. Its scanner looks for risky-looking patterns, and a tool that keeps records and filters out secrets has several. Here is what each one is, so you can check it yourself:
+
+- **"Reads or references SSH private keys"** (`privacy.mjs`): this file lists names such as `id_rsa` and `.ssh/`, and the text that marks a private key, so that hindcraft can leave them out of its records. It does not open those files.
+- **"Performs destructive filesystem operations"** (`hindcraft.mjs`, `store.mjs`, `util.mjs`): hindcraft deletes its own records, working logs, error log, settings and browser page, all inside its memory folder. That is `~/.hindcraft`, or the folder you set with `HINDCRAFT_HOME`. The `forget` command shows what would go and deletes only with `--yes`. If the folder also holds files that hindcraft didn't write, `forget --everything --yes` leaves them there and names them. A folder of its own is still best, because hindcraft writes `config.json`, `page.html` and `errors.log` at the top of it.
+- **"Reads environment variables"** (`hindcraft.mjs`, `hook.mjs`, `mcp.mjs`, `util.mjs`): it reads four, and none holds a secret: `HINDCRAFT_HOME`, `HINDCRAFT_OFF`, `CLAUDE_CONFIG_DIR` and `CLAUDE_PROJECT_DIR`.
+
+The scripts are plain, unminified JavaScript in `skills/hindcraft/scripts`, and they make no network calls.
+
 ## Uninstall
 
 `/plugin uninstall hindcraft@hindcraft`, or for the skill, ask your agent to turn hindcraft recording off and then remove the skill folder. Your notes stay in `~/.hindcraft` until you delete that folder.

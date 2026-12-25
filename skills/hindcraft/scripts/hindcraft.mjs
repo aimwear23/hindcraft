@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, setConfig, configPath, home, projectFor, allProjects, saveProjectMeta, isOff, readText, writeFile, clip, day } from './util.mjs';
-import { everything, notes, sessions, saveNote, removeRecord, removeLive, liveNames, liveFile, driftText, KINDS } from './store.mjs';
+import { everything, notes, sessions, saveNote, removeRecord, removeLive, liveNames, liveFile, driftText, ownFiles, removeOwn, KINDS } from './store.mjs';
 import { search, snippet, parseWhen } from './search.mjs';
 import { buildBrief } from './brief.mjs';
 import { pathGuard, scrub } from './privacy.mjs';
@@ -112,10 +112,15 @@ function hooksCommand(action, opts, project) {
 
 function forget(opts, rest, project) {
   if (opts.everything) {
-    const count = allProjects().reduce((n, p) => n + everything(p).length, 0);
-    if (!opts.yes) return print(`This deletes all of ${home()}: ${count} record${count === 1 ? '' : 's'} in ${allProjects().length} project(s), and the settings. Add --yes to do it.`);
-    fs.rmSync(home(), { recursive: true, force: true });
-    return print(`Deleted ${home()}.`);
+    const own = ownFiles();
+    const others = own.kept.length ? `${own.kept.slice(0, 5).join(', ')}${own.kept.length > 5 ? ` and ${own.kept.length - 5} more` : ''}` : '';
+    if (!own.files.length) {
+      if (opts.yes) removeOwn(own); // empty folders, if any
+      return print(`hindcraft has nothing in ${own.base}, so nothing was deleted.`);
+    }
+    if (!opts.yes) return print(`This deletes everything hindcraft wrote in ${own.base}: ${own.records} record${own.records === 1 ? '' : 's'} in ${own.projects} project(s), its settings and its working files.${others ? ` Not written by hindcraft, so they stay: ${others}.` : ''} Add --yes to do it.`);
+    if (removeOwn(own)) return print(`Deleted ${own.base}.`);
+    return print(`Deleted everything hindcraft wrote in ${own.base}. The folder is still there${others ? ` because it holds other files: ${others}` : ''}.`);
   }
   if (opts.project) {
     const count = everything(project).length;

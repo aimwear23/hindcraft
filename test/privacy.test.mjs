@@ -144,6 +144,59 @@ test('redact blanks a phrase everywhere, everything can be deleted, and files ar
   b.clean();
 });
 
+test('forget --everything takes all that hindcraft wrote and leaves other people\'s files', () => {
+  const b = sandbox();
+  const at = (...p) => path.join(b.memory, ...p);
+  const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  b.start('s'); b.ask('s', 'Plan the Marigold launch for next month'); b.edit('s', 'plan.md'); b.stop('s', 'Planned.');
+  b.cli('save', 'Marigold ships in May', '--kind', 'fact'); b.cli('page'); b.cli('pause', '--everywhere');
+  const [own] = fs.readdirSync(at('projects'));
+  const second = path.join(b.base, 'other'); fs.mkdirSync(second); b.cli('resume', '--everywhere');
+  b.hook('t', 'UserPromptSubmit', { prompt: 'Marigold in a second project', prompt_id: 'x1' }, second); b.hook('t', 'Stop', { last_assistant_message: 'Done.' }, second);
+  const lost = fs.readdirSync(at('projects')).find((n) => n !== own);
+  fs.rmSync(at('projects', lost, 'project.json'), { force: true });       // the project list no longer sees this one
+  fs.writeFileSync(at('projects', own, 'project.json'), '{"name": "sh');  // and this one is damaged
+  put(at('config.json.4242.a1b2c3.tmp'), 'Marigold'); put(at('projects', own, 'notes', 'n-a1b2c3.md.4242.a1b2c3.tmp'), 'Marigold');
+  b.run('hook.mjs', ['plugin'], 'not json'); assert.ok(fs.existsSync(at('errors.log')));
+
+  const others = {
+    'thesis.docx': 'years of work', 'constructor': 'x', 'config.json.bak': '{}', 'photos/a.jpg': 'jpg',
+    'projects/site/project.json': '{"name": "site", "root": "/srv/site"}', 'projects/site/notes/todo.md': 'mine',
+    'projects/app-deadbeef/project.json': '{"name": "app"}', 'projects/app-deadbeef/live/data.jsonl': '{"x": 1}\n',
+    [`projects/${own}/notes/ideas.txt`]: 'mine too',
+  };
+  for (const [name, text] of Object.entries(others)) put(at(name), text);
+
+  const before = b.stored().length;
+  const preview = b.cli('forget', '--everything').out;
+  assert.match(preview, /3 records in 2 project\(s\)/); assert.match(preview, /they stay: .*and \d more/); assert.match(preview, /--yes/);
+  assert.equal(b.stored().length, before);
+  const done = b.cli('forget', '--everything', '--yes');
+  assert.equal(done.code, 0, done.err); assert.match(done.out, /still there because it holds other files/);
+  assert.deepEqual(b.stored().map((f) => path.relative(b.memory, f.file)).sort(), Object.keys(others).sort());
+  for (const [name, text] of Object.entries(others)) assert.equal(fs.readFileSync(at(name), 'utf8'), text);
+  assert.ok(!fs.existsSync(at('projects', lost)));
+  assert.match(b.cli('forget', '--everything', '--yes').out, /nothing was deleted/);
+  b.clean();
+
+  const e = sandbox(); // with every record already gone, the empty folders go too
+  const id = /n-[0-9a-f]{6}/.exec(e.cli('save', 'Prices are integer cents').out)[0]; e.cli('forget', id, '--yes');
+  for (const n of fs.readdirSync(path.join(e.memory, 'projects'))) fs.rmSync(path.join(e.memory, 'projects', n, 'project.json'));
+  e.cli('forget', '--everything', '--yes'); assert.ok(!fs.existsSync(e.memory));
+  e.clean();
+});
+
+test('files that only share a name with hindcraft\'s own are left alone', () => {
+  const b = sandbox();
+  const theirs = { 'config.json': '{"port": 8080, "paused": false}', 'page.html': '<title>My page</title>', 'errors.log': '2026-01-02T03:04:05.000Z Error E1\n    at main (/srv/app.js:1:1)\n' };
+  fs.mkdirSync(b.memory); for (const [name, text] of Object.entries(theirs)) fs.writeFileSync(path.join(b.memory, name), text);
+  b.cli('save', 'Prices are integer cents', '--kind', 'decision');
+  b.cli('forget', '--everything', '--yes');
+  assert.deepEqual(fs.readdirSync(b.memory).sort(), Object.keys(theirs).sort());
+  for (const [name, text] of Object.entries(theirs)) assert.equal(fs.readFileSync(path.join(b.memory, name), 'utf8'), text);
+  b.clean();
+});
+
 test('nothing in the engine can reach the network or start another program', () => {
   for (const f of fs.readdirSync(SCRIPTS)) {
     const text = fs.readFileSync(path.join(SCRIPTS, f), 'utf8');
